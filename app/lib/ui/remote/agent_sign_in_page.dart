@@ -986,9 +986,15 @@ class _AgentSignInPageState extends ConsumerState<AgentSignInPage> {
     final scheme = theme.colorScheme;
     final colors = DshColors.of(context);
     final message = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
+    // Flexible: a long label (Spanish 「Abrir página de inicio de sesión」 on a
+    // 390-wide phone) wraps inside its button instead of overflowing the card.
     Widget actions(List<Widget> children) => Padding(
       padding: const EdgeInsets.only(top: 14),
-      child: Row(mainAxisAlignment: MainAxisAlignment.end, spacing: 8, children: children),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        spacing: 8,
+        children: [for (final child in children) Flexible(child: child)],
+      ),
     );
     final cancel = TextButton(onPressed: () => unawaited(_cancel()), child: Text(l10n.commonCancel));
     return switch (flow) {
