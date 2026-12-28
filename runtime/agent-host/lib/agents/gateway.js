@@ -17,7 +17,8 @@ import {
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 const DEFAULT_TTFB_TIMEOUT_MS = 25_000;
-const MAX_FAILOVER_ATTEMPTS = 3;
+// One primary channel plus up to 8 configured fallback channels (multi-account pool).
+const MAX_FAILOVER_ATTEMPTS = 9;
 const MAX_COOLDOWN_MS = 5 * 60 * 1000;
 const BASE_COOLDOWN_MS = 15_000;
 const AUTH_COOLDOWN_MS = 3 * 60 * 1000;
