@@ -14,15 +14,14 @@ import {
   translateRequest,
   translateResponse,
 } from './gateway-translate.js';
+import {
+  AccountPool,
+  RETRYABLE_STATUSES,
+  isRetryableFailure,
+} from './account-pool.js';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 const DEFAULT_TTFB_TIMEOUT_MS = 25_000;
-// One primary channel plus up to 8 configured fallback channels (multi-account pool).
-const MAX_FAILOVER_ATTEMPTS = 9;
-const MAX_COOLDOWN_MS = 5 * 60 * 1000;
-const BASE_COOLDOWN_MS = 15_000;
-const AUTH_COOLDOWN_MS = 3 * 60 * 1000;
-const QUOTA_400_COOLDOWN_MS = 60_000;
 
 const KNOWN_SLUGS = {
   claude: 'claude',
@@ -54,10 +53,6 @@ const HOP_BY_HOP_HEADERS = new Set([
   'accept-encoding',
 ]);
 
-const RETRYABLE_STATUSES = new Set([401, 403, 408, 429, 500, 502, 503, 504, 529]);
-
-const NON_RETRYABLE_400_RE = /context_length_exceeded|maximum context length|prompt is too long|too many tokens|invalid_request_error.*schema|json schema|content_policy|safety|blocked|previous_response_not_found/i;
-const RETRYABLE_400_RE = /insufficient_quota|quota exceeded|exceeded your current quota|insufficient[ _-]?balance|balance is not enough|out of credits|credit balance|billing|rate[ _-]?limit|concurrency limit|too many concurrent|model_not_found|model .* (?:deprecated|decommissioned|not available|does not exist)|余额不足|额度耗尽|额度不足|并发超限|模型已下线/i;
 const RETRYABLE_SSE_ERROR_RE = /rate[ _-]?limit|quota|overloaded|insufficient[ _-]?balance|temporarily unavailable|server_error|internal error|503|529|429/i;
 
 /** Deterministic short lowercase slug (< 16 chars, safe for Codex validateCodexBaseUrl). */
@@ -362,25 +357,6 @@ function parseInboundRoute(method, url) {
   return { slug, kind: 'unknown' };
 }
 
-function isRetryable400(bodyText) {
-  if (!bodyText || NON_RETRYABLE_400_RE.test(bodyText)) return false;
-  return RETRYABLE_400_RE.test(bodyText);
-}
-
-function parseRetryAfterMs(headerValue) {
-  if (!headerValue) return null;
-  const trimmed = String(headerValue).trim();
-  if (/^\d+$/.test(trimmed)) {
-    return Math.min(MAX_COOLDOWN_MS, Math.max(1000, Number(trimmed) * 1000));
-  }
-  const dateMs = Date.parse(trimmed);
-  if (!Number.isNaN(dateMs)) {
-    const delta = dateMs - Date.now();
-    if (delta > 0) return Math.min(MAX_COOLDOWN_MS, Math.max(1000, delta));
-  }
-  return null;
-}
-
 function parseModelIds(body) {
   const rows = [body, body?.data, body?.models].find(Array.isArray);
   if (!rows) return [];
@@ -468,7 +444,7 @@ export function createChannelGateway({
 
   const responseStore = createLruCache(500);
   const thoughtSignatureStore = createLruCache(1000);
-  const cooldowns = new Map(); // `${backendKey}::${candidateId}` -> { until, failures, lastFailureAt }
+  const accountPool = new AccountPool();
   const routeStats = new Map(); // backendId -> stats object
   const slugToBackend = new Map();
   const lastChannelByBackend = new Map(); // backendKey -> last committed primary channelId
@@ -543,45 +519,6 @@ export function createChannelGateway({
     return entry;
   };
 
-  const cooldownKey = (backendKey, candidate, idx) => `${backendKey}::${candidate.channel?.id ?? `cand-${idx}`}`;
-
-  const recordCooldown = (key, status, retryAfterHeader) => {
-    const now = Date.now();
-    const prev = cooldowns.get(key);
-    const failures = (prev?.failures ?? 0) + 1;
-    let durationMs;
-    if (status === 401 || status === 403) {
-      durationMs = AUTH_COOLDOWN_MS;
-    } else if (status === 400) {
-      durationMs = Math.min(MAX_COOLDOWN_MS, QUOTA_400_COOLDOWN_MS * (2 ** Math.min(failures - 1, 3)));
-    } else {
-      const retryAfter = parseRetryAfterMs(retryAfterHeader);
-      durationMs = retryAfter ?? Math.min(MAX_COOLDOWN_MS, BASE_COOLDOWN_MS * (2 ** Math.min(failures - 1, 5)));
-    }
-    cooldowns.set(key, { until: now + durationMs, failures, lastFailureAt: now });
-  };
-
-  const selectCandidates = (backendKey, rawCandidates) => {
-    const now = Date.now();
-    const ready = [];
-    const cooling = [];
-    rawCandidates.forEach((cand, idx) => {
-      const key = cooldownKey(backendKey, cand, idx);
-      const state = cooldowns.get(key);
-      if (state && state.until > now) cooling.push({ cand, key, lastFailureAt: state.lastFailureAt });
-      else ready.push({ cand, key });
-    });
-    if (ready.length > 0) {
-      return ready.slice(0, Math.min(rawCandidates.length, MAX_FAILOVER_ATTEMPTS));
-    }
-    if (cooling.length > 0) {
-      // Every candidate is cooling: probe the single candidate that failed longest ago to avoid deadlock.
-      cooling.sort((a, b) => a.lastFailureAt - b.lastFailureAt);
-      return [{ cand: cooling[0].cand, key: cooling[0].key }];
-    }
-    return [];
-  };
-
   const allSecretsOf = route => {
     const secrets = [loopbackToken];
     if (route?.token) secrets.push(route.token);
@@ -609,7 +546,7 @@ export function createChannelGateway({
 
   async function handleModelsRequest(req, res, parsed, route, downstreamSignal) {
     const backendKey = route.backendId || parsed.slug;
-    const candidates = selectCandidates(backendKey, [
+    const candidates = accountPool.begin(backendKey, [
       { channel: route.channel, token: route.token },
       ...(route.fallbacks ?? []),
     ]);
@@ -632,7 +569,7 @@ export function createChannelGateway({
         const text = await upRes.text();
         clearTtfb();
         if (upRes.ok) {
-          cooldowns.delete(key);
+          accountPool.recordSuccess(key);
           stat.lastLatencyMs = Math.max(0, Math.round(performance.now() - t0));
           stat.lastError = null;
           let json;
@@ -649,7 +586,7 @@ export function createChannelGateway({
           }
         }
         if (RETRYABLE_STATUSES.has(upRes.status) && i + 1 < candidates.length) {
-          recordCooldown(key, upRes.status, upRes.headers.get('retry-after'));
+          accountPool.recordFailure(key, { status: upRes.status, retryAfterHeader: upRes.headers.get('retry-after') });
           stat.failovers += 1;
           continue;
         }
@@ -657,7 +594,7 @@ export function createChannelGateway({
         clearTtfb();
         if (downstreamSignal.aborted) return;
         stat.lastError = redactSecrets(err?.message || 'models fetch failed', secrets);
-        recordCooldown(key, 503, null);
+        accountPool.recordFailure(key, { status: 503 });
         if (i + 1 < candidates.length) {
           stat.failovers += 1;
           continue;
@@ -679,7 +616,7 @@ export function createChannelGateway({
     }
 
     const backendKey = route.backendId || parsed.slug;
-    const candidates = selectCandidates(backendKey, [
+    const candidates = accountPool.begin(backendKey, [
       { channel: route.channel, token: route.token },
       ...(route.fallbacks ?? []),
     ]);
@@ -712,7 +649,7 @@ export function createChannelGateway({
         const text = await upRes.text();
         clearTtfb();
         if (upRes.ok) {
-          cooldowns.delete(key);
+          accountPool.recordSuccess(key);
           stat.lastLatencyMs = Math.max(0, Math.round(performance.now() - t0));
           stat.lastError = null;
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
@@ -723,7 +660,7 @@ export function createChannelGateway({
           return sendJson(res, 200, { input_tokens: estimateAnthropicInputTokens(body) });
         }
         if (RETRYABLE_STATUSES.has(upRes.status) && i + 1 < candidates.length) {
-          recordCooldown(key, upRes.status, upRes.headers.get('retry-after'));
+          accountPool.recordFailure(key, { status: upRes.status, retryAfterHeader: upRes.headers.get('retry-after') });
           stat.failovers += 1;
           continue;
         }
@@ -734,7 +671,7 @@ export function createChannelGateway({
         clearTtfb();
         if (downstreamSignal.aborted) return;
         stat.lastError = redactSecrets(err?.message || 'count_tokens failed', secrets);
-        recordCooldown(key, 503, null);
+        accountPool.recordFailure(key, { status: 503 });
         if (i + 1 < candidates.length) {
           stat.failovers += 1;
           continue;
@@ -763,7 +700,7 @@ export function createChannelGateway({
       { channel: route.channel, token: route.token },
       ...(route.fallbacks ?? []),
     ];
-    const candidates = selectCandidates(backendKey, rawCandidates);
+    const candidates = accountPool.begin(backendKey, rawCandidates);
     const stat = statFor(backendKey, route.channel);
     stat.requests += 1;
 
@@ -849,7 +786,7 @@ export function createChannelGateway({
           stat.lastError = msg;
           lastStatus = didTimeout() ? 504 : 502;
           lastErrorBody = JSON.stringify(formatProtocolError(inboundProtocol, lastStatus, didTimeout() ? 'timeout' : 'upstream_unreachable', msg));
-          recordCooldown(key, lastStatus, null);
+          accountPool.recordFailure(key, { status: lastStatus });
           safeLog('gateway upstream transport failure', { backend: backendKey, channelId: cand.channel?.id, reason: msg });
           if (i + 1 < candidates.length) stat.failovers += 1;
           break;
@@ -874,19 +811,19 @@ export function createChannelGateway({
           }
 
           const safeErrText = redactSecrets(errText, secrets);
-          const retryable = RETRYABLE_STATUSES.has(upRes.status) || (upRes.status === 400 && isRetryable400(safeErrText));
+          const retryable = isRetryableFailure(upRes.status, safeErrText);
           stat.lastError = `HTTP ${upRes.status}`;
           lastStatus = upRes.status;
           lastErrorBody = safeErrText || JSON.stringify(formatProtocolError(inboundProtocol, upRes.status, 'upstream_error', `upstream HTTP ${upRes.status}`));
           lastErrorContentType = upRes.headers.get('content-type') || 'application/json; charset=utf-8';
 
           if (retryable && i + 1 < candidates.length) {
-            recordCooldown(key, upRes.status, upRes.headers.get('retry-after'));
+            accountPool.recordFailure(key, { status: upRes.status, retryAfterHeader: upRes.headers.get('retry-after') });
             stat.failovers += 1;
             safeLog('gateway failover on upstream status', { backend: backendKey, channelId: cand.channel?.id, status: upRes.status });
             break;
           }
-          if (retryable) recordCooldown(key, upRes.status, upRes.headers.get('retry-after'));
+          if (retryable) accountPool.recordFailure(key, { status: upRes.status, retryAfterHeader: upRes.headers.get('retry-after') });
           committed = true;
           res.writeHead(lastStatus, { 'content-type': lastErrorContentType });
           res.end(lastErrorBody);
@@ -915,12 +852,12 @@ export function createChannelGateway({
             stat.lastError = msg;
             lastStatus = didTimeout() ? 504 : 502;
             lastErrorBody = JSON.stringify(formatProtocolError(inboundProtocol, lastStatus, 'upstream_error', msg));
-            recordCooldown(key, lastStatus, null);
+            accountPool.recordFailure(key, { status: lastStatus });
             if (i + 1 < candidates.length) stat.failovers += 1;
             break;
           }
 
-          cooldowns.delete(key);
+          accountPool.recordSuccess(key);
           recordCommittedRoute(backendKey, cand, isFailover, requestedModel, targetModel);
           stat.lastLatencyMs = Math.max(0, Math.round(performance.now() - t0));
           stat.lastError = null;
@@ -952,7 +889,7 @@ export function createChannelGateway({
           stat.lastError = 'upstream returned empty stream body';
           lastStatus = 502;
           lastErrorBody = JSON.stringify(formatProtocolError(inboundProtocol, 502, 'empty_stream', 'upstream returned empty stream body'));
-          recordCooldown(key, 502, null);
+          accountPool.recordFailure(key, { status: 502 });
           if (i + 1 < candidates.length) stat.failovers += 1;
           break;
         }
@@ -972,7 +909,7 @@ export function createChannelGateway({
         const commitStream = firstPayload => {
           clearTtfb();
           committed = true;
-          cooldowns.delete(key);
+          accountPool.recordSuccess(key);
           recordCommittedRoute(backendKey, cand, isFailover, requestedModel, targetModel);
           stat.lastLatencyMs = Math.max(0, Math.round(performance.now() - t0));
           stat.lastError = null;
@@ -989,7 +926,7 @@ export function createChannelGateway({
           stat.lastError = redactSecrets(error.message || 'upstream stream error', secrets);
           lastStatus = 502;
           lastErrorBody = JSON.stringify(formatProtocolError(inboundProtocol, 502, error.code || 'upstream_error', stat.lastError));
-          recordCooldown(key, 502, null);
+          accountPool.recordFailure(key, { status: 502 });
           stat.failovers += 1;
         };
 
@@ -1070,7 +1007,7 @@ export function createChannelGateway({
             stat.lastError = 'upstream closed stream before first byte';
             lastStatus = 502;
             lastErrorBody = JSON.stringify(formatProtocolError(inboundProtocol, 502, 'empty_stream', stat.lastError));
-            recordCooldown(key, 502, null);
+            accountPool.recordFailure(key, { status: 502 });
             if (i + 1 < candidates.length) stat.failovers += 1;
             break;
           }
@@ -1089,7 +1026,7 @@ export function createChannelGateway({
           if (!committed) {
             lastStatus = didTimeout() ? 504 : 502;
             lastErrorBody = JSON.stringify(formatProtocolError(inboundProtocol, lastStatus, didTimeout() ? 'timeout' : 'stream_error', msg));
-            recordCooldown(key, lastStatus, null);
+            accountPool.recordFailure(key, { status: lastStatus });
             if (i + 1 < candidates.length) stat.failovers += 1;
             break;
           }
@@ -1238,15 +1175,13 @@ export function createChannelGateway({
 
     notifyRouteChange(backendId) {
       if (!backendId) {
-        cooldowns.clear();
+        accountPool.clearAll();
         for (const key of lastChannelByBackend.keys()) switchedBackends.add(key);
         return;
       }
       const slug = backendSlugFor(backendId);
       const prefixes = [`${backendId}::`, `${slug}::`];
-      for (const k of [...cooldowns.keys()]) {
-        if (prefixes.some(p => k.startsWith(p))) cooldowns.delete(k);
-      }
+      accountPool.clearMatching(prefixes);
       for (const key of [backendId, slug]) {
         if (lastChannelByBackend.has(key)) switchedBackends.add(key);
       }
