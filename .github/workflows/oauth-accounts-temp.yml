@@ -17,95 +17,84 @@ jobs:
         with:
           ref: feat/multicuenta-rotacion
           fetch-depth: 0
-      - name: Apply part 3
+      - name: Apply part 4
         run: |
           set -euo pipefail
-          cat > /tmp/h.b64 <<'B64_EOF'
-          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
-          Urx+TZCya6g7eMoifOxzHWz9CYkpNAqxLQAA
+          cat > /tmp/doc.b64 <<'B64_EOF'
+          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
           B64_EOF
-          base64 -d /tmp/h.b64 | gunzip > /tmp/h.patch
-          git apply --check /tmp/h.patch
-          git apply /tmp/h.patch
-          git add -A runtime/agent-host/lib/agents/hub.js
-          cat > /tmp/d.b64 <<'B64_EOF'
-          H4sIAAAAAAACA8VVUW/aMBB+z6+4p4YIHEhH0UrF1qqrWqp1rFrfpqkysRMMwWax0xa1/e+zY1Ig
-          ZC1o2vZEuPi+7+67zxfCoggQipkC3EwzrtiUNnFMuUIjIVUzYUP7VzYFztQIEapoqPyxhOFu5x3G
-          CX0AfDAkQdDx/fZ+OxoevoOg1eq02w5CaNcKnHq9vnMVx8eAglanEexD3fzuvwcdijIeKiY42INf
-          WY3yuwaMxJQ2gGCFP7HUg0cHAFKqspTDI0iFVSa74E6ZlIzHLjwfOfDsgINKcOd0yjirGTQDggBC
-          waWCMKVEQk9DYnIpBb/OGFW1sWC8ZpldP85TXf2YN3Kbp+g+BHc978ipVzO9FG/o6gWdxbrQYc1J
-          H2aYkxuWEGqO++dnV/0v/dvTz/3bi8HV2UdfpWxa8wqYp6f84WiJ9krxS6ItWtCSsghqFm5vDwbD
-          sRnVhM6lDXp+QnmsRvABWl6F/GKisXX7mCXdBQeKWELtPLYaWFnGk3i+mECIwxEl3/LMCjF1/1Xj
-          8nKdIpHqvvLTph4QEXw3cYAVlXQW1v6NU3zH1ByFSa7Uash2pMSEcpRxFjFKXK/xZ0DbA4ypkhOG
-          tHac4ERwWgHzY6GMnaQxxA19UNYQpnOvcNPO49OgzztY7rfX5K96rEBfsQr0er08y1yczReFASuo
-          Vg+vUOppIHukoNwsMuMTLu65PaBlc8pr7fqe8pctBDtsoZ868T9d4Hxftw8aQaD3dSdoHJp1rZeX
-          SFW5vcGJzqwNcaidSfqkoTn0ZtOdzVIRUin9lZ0+S7DS93Nq35oe5D1T4QiW+QuRtExYUjMBnBHq
-          dosGLOdpHrULN6VSJHeUXKwxWIVeUIT+CG6AmOAmhs5Ey0wczro4nrtdG/z3nlvQvuG7ioLXmzW7
-          dV2ptR27ppaBmLEyQvF1XkcpvtIboi12cglk8aUs6V3fIbVqXqXa83tTys4v4etpYka5MUo5daDj
-          xivb2I3QCGeJ6r4xr1+pN4p6AAoAAA==
+          base64 -d /tmp/doc.b64 | gunzip > /tmp/doc.patch
+          git apply --check /tmp/doc.patch
+          git apply /tmp/doc.patch
+          git add -A docs/design/multicuenta-rotacion.md
+          cat > /tmp/c.b64 <<'B64_EOF'
+          H4sIAAAAAAACA7VV21LbMBB991csLzgZX0JCBtIyDFCemHamH9DpFEXeJCq2lOrCZZj8O5IvsQ0p
+          dug0L3akoz1n96zWCVssIIqWTAMZScM1y3BElsh1tBJKj1I2L/6qERVZRnii4t8K5v2xHuMJPsIE
+          6YxOJ3FMT2eLMSKMj45OplMviqJ9mL0gCPZiv7yE6HhyHJ5A4B6TT2BX8HEtpIaF4VQzwYFKJBqv
+          3Onr8uxgZeYhPHtQ/MgDsSWya7HETNzjtVFaZPmJgdJykKFSlj2eE3qHPAlhPJkN4eICfH94VgWR
+          qI3k8LwpVzahF+TB1ROn4Ati9CoilAqbnfKrmEOrImgFcDJy8FWJ7SEh6CKMSJJ0cFrE96uatovV
+          lg9SMsf0MzSRnGRYwja9hLHMudWhrQD9Z3mjEdyWqm6SW+AmtYddaNAC9Arh+tuNr0A8cFBsySPG
+          43fyMgp3JUUFV/Y2VjRwDpW0xtr5ec4OF8WjncIWV+RxVkVmCxi0Yxh7NxeMYzK08qV4sMkkA7/G
+          ZLbNYY5AeCUIWAJC5qx+HblhhM1qPxe2bL2aQaIzqF/d+tbkoJawuwxM2Qz/GCYx2Z10oeqDeYfQ
+          7L2eVXBDqONKFKD9RL1TsjejBBryyJpFd/jUnlrwdoKs2VeL6jsyLYmb39PpLDyFYHo6to8Pje/S
+          5x++0kQbZRP1U7Fk3L1Qwimm7k2ZecZ0uSmM9n/GjNPUJKgaRXGUw1eNksuoLkvBEULOEEIR35Y2
+          j+4uTxm9/jAU8ioK/bRGOGjeTjg8hDe7RUv4u/dsoX9ZP/yWzny7Upmfdmq20IacpmUW9qWwqLt9
+          2lVqt1NejqqZauhCSIr5MNLSYL1ORYKhF20ltWKtpbhnCcrXwVyG9QXd51T4r1O2Lt/G22Fq2SO5
+          OWUTNp1rbhed2d1hZSs57Jm327iWY9ZkK/VoMv2LXTbKC92hKDgPCgAA
           B64_EOF
-          base64 -d /tmp/d.b64 | gunzip > /tmp/d.patch
-          git apply --check /tmp/d.patch
-          git apply /tmp/d.patch
-          git add -A runtime/agent-host/lib/agents/oauth-detect.js
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "feat(cuentas): hub usa entorno por cuenta OAuth y rota cuentas por fallo"
+          base64 -d /tmp/c.b64 | gunzip > /tmp/c.patch
+          git apply --check /tmp/c.patch
+          git apply /tmp/c.patch
+          git add -A runtime/agent-host/lib/agents/commands.js
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "feat(cuentas): comandos oauth-account-* y docs de cuentas OAuth multiples"
           git push origin HEAD:feat/multicuenta-rotacion
