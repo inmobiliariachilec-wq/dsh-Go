@@ -27,8 +27,8 @@ import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import 'channel_draft.dart';
 
-/// At most this many channels to fall back to: more only hides a broken one longer.
-const _fallbackLimit = 2;
+// Mirrors the host's fallbackIds cap (up to 8): one channel per account/key in the pool.
+const _fallbackLimit = 8;
 
 class ChannelAdvancedSection extends StatefulWidget {
   const ChannelAdvancedSection({
