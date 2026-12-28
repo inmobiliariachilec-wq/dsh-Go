@@ -15,6 +15,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { AgentError } from './errors.js';
+import { MAX_FALLBACKS } from './account-pool.js';
 import {
   activeApiKey, apiKeyRows, backupPiOAuth, checkedKey, checkedUrl, credentialScopeOf,
   deactivateApiKey, piFile, piHasOAuth, piKey, putApiKey, putPiEndpoint, readPiJson,
@@ -201,8 +202,8 @@ function transportOf(raw) {
 
 function fallbackIdsOf(raw, selfId) {
   if (raw === undefined) return undefined;
-  if (!Array.isArray(raw) || raw.length > 8 || !raw.every(id => text(id, 128))) {
-    throw bad('fallbackIds must be an array of up to 8 channel ids');
+  if (!Array.isArray(raw) || raw.length > MAX_FALLBACKS || !raw.every(id => text(id, 128))) {
+    throw bad(`fallbackIds must be an array of up to ${MAX_FALLBACKS} channel ids`);
   }
   const deduped = [...new Set(raw.map(id => id.trim()))].filter(id => id !== selfId);
   return deduped.length > 0 ? deduped : undefined;

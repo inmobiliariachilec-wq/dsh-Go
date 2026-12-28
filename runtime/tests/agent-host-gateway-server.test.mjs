@@ -627,7 +627,7 @@ test('Magpie First-Byte Commit Gate: mid-stream drop after first byte NEVER trig
   }
 });
 
-test('Official empty-URL defaults and failover max attempts cap (min(candidates, 3))', async () => {
+test('Official empty-URL defaults and failover max attempts cap (min(candidates, MAX_POOL_SIZE))', async () => {
   const seenUrls = [];
   const gw = createChannelGateway({
     fetchImpl: async url => {
@@ -662,10 +662,12 @@ test('Official empty-URL defaults and failover max attempts cap (min(candidates,
       body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 32, messages: [{ role: 'user', content: 'hi' }], stream: false }),
     });
     assert.equal(r.status, 503);
-    assert.equal(seenUrls.length, 3, 'max attempts must be capped at min(candidates, 3)');
+    assert.equal(seenUrls.length, 5, 'max attempts must be min(candidates, MAX_POOL_SIZE)');
     assert.equal(seenUrls[0], 'https://api.anthropic.com/v1/messages');
     assert.equal(seenUrls[1], 'https://api.openai.com/v1/chat/completions');
     assert.equal(seenUrls[2], 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent');
+    assert.equal(seenUrls[3], 'https://api.openai.com/v1/chat/completions');
+    assert.equal(seenUrls[4], 'https://api.openai.com/v1/chat/completions');
   } finally {
     await gw.close();
   }

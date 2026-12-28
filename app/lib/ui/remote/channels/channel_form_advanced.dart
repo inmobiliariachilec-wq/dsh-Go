@@ -26,9 +26,7 @@ import '../../settings/settings_widgets.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import 'channel_draft.dart';
-
-// Mirrors the host's fallbackIds cap (up to 8): one channel per account/key in the pool.
-const _fallbackLimit = 8;
+import 'channel_pool_limits.dart';
 
 class ChannelAdvancedSection extends StatefulWidget {
   const ChannelAdvancedSection({
@@ -76,7 +74,7 @@ class _ChannelAdvancedSectionState extends State<ChannelAdvancedSection> {
     final enabled = widget.enabled;
     final gateway = _draft.transport == 'gateway';
     final mono = AppType.mono(size: 14, color: theme.colorScheme.onSurface, height: 1.4);
-    final full = _draft.fallbackIds.length >= _fallbackLimit;
+    final full = _draft.fallbackIds.length >= channelMaxFallbacks;
     return SettingsSection(
       children: [
         SettingsTile(
@@ -163,7 +161,7 @@ class _ChannelAdvancedSectionState extends State<ChannelAdvancedSection> {
               if (gateway && widget.others.isNotEmpty)
                 FormFieldBlock(
                   label: l10n.channelFallback,
-                  helper: l10n.channelFallbackHint(_fallbackLimit),
+                  helper: l10n.channelFallbackHint(channelMaxFallbacks),
                   child: Wrap(
                     spacing: 8,
                     runSpacing: 8,
