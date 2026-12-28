@@ -80,17 +80,14 @@ abstract class L10n {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
     delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
+    ...GlobalMaterialLocalizations.delegates,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -7014,6 +7011,126 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'没能改：{detail}'**
   String agentLimitsFailed(String detail);
+
+  /// No description provided for @agentAccountsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'账号'**
+  String get agentAccountsTitle;
+
+  /// No description provided for @agentAccountsAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加账号'**
+  String get agentAccountsAdd;
+
+  /// No description provided for @agentAccountsAddHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在此主机上用另一个账号登录'**
+  String get agentAccountsAddHint;
+
+  /// No description provided for @agentAccountsImport.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入 CLI 当前的登录'**
+  String get agentAccountsImport;
+
+  /// No description provided for @agentAccountsImportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'把此 CLI 已在此主机登录的会话复制为新账号'**
+  String get agentAccountsImportHint;
+
+  /// No description provided for @agentAccountsImported.
+  ///
+  /// In zh, this message translates to:
+  /// **'已导入账号'**
+  String get agentAccountsImported;
+
+  /// No description provided for @agentAccountsImportAfterSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'请在此主机上用另一个账号登录 CLI，然后导入该登录'**
+  String get agentAccountsImportAfterSignIn;
+
+  /// No description provided for @agentAccountsUseNative.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用 CLI 自带的登录'**
+  String get agentAccountsUseNative;
+
+  /// No description provided for @agentAccountsUseNativeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'新对话使用 CLI 自己保存的登录，不使用账号文件夹'**
+  String get agentAccountsUseNativeHint;
+
+  /// No description provided for @agentAccountsActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用中'**
+  String get agentAccountsActive;
+
+  /// No description provided for @agentAccountsReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'就绪'**
+  String get agentAccountsReady;
+
+  /// No description provided for @agentAccountsMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'未登录'**
+  String get agentAccountsMissing;
+
+  /// No description provided for @agentAccountsCooling.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes, plural, other{冷却中 · {minutes} 分钟后重试}}'**
+  String agentAccountsCooling(int minutes);
+
+  /// No description provided for @agentAccountsRotation.
+  ///
+  /// In zh, this message translates to:
+  /// **'轮换是自动的：某个账号额度用尽、被限流或登录失效后，下一个新对话会使用下一个可用账号。'**
+  String get agentAccountsRotation;
+
+  /// No description provided for @agentAccountsNowNative.
+  ///
+  /// In zh, this message translates to:
+  /// **'新对话将使用 CLI 自带的登录'**
+  String get agentAccountsNowNative;
+
+  /// No description provided for @agentAccountsNowUsing.
+  ///
+  /// In zh, this message translates to:
+  /// **'新对话将使用 {name}'**
+  String agentAccountsNowUsing(String name);
+
+  /// No description provided for @agentAccountsNameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'账号名称（可选）'**
+  String get agentAccountsNameHint;
+
+  /// No description provided for @agentAccountsRenameTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'重命名账号'**
+  String get agentAccountsRenameTitle;
+
+  /// No description provided for @agentAccountsRemoveTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除账号「{name}」？'**
+  String agentAccountsRemoveTitle(String name);
+
+  /// No description provided for @agentAccountsRemoveBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'同时会删除它在此主机上保存的登录；已打开的对话不受影响。'**
+  String get agentAccountsRemoveBody;
 
   /// No description provided for @agentSlashGroupApp.
   ///

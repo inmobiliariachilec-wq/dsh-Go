@@ -353,9 +353,13 @@ export class OAuthAccounts {
     if (!Object.hasOwn(SLUGS, backend)) return { env: undefined, accountId: null };
     const data = this.#read(backend);
     if (data.active === null || data.accounts.length === 0) return { env: undefined, accountId: null };
-    const ordered = this.#ordered(data);
-    const picked = this.#pool.begin(this.#poolBackend(backend), ordered.map(row => ({ channel: { id: row.id } })));
-    const accountId = picked[0]?.cand?.channel?.id ?? data.active;
+    // A home without a saved sign-in cannot serve a session; leave it out so a
+    // ready fallback takes the session instead, and keep the CLI's own sign-in
+    // when no account is signed in yet.
+    const ready = this.#ordered(data).filter(row => this.#state(backend, row.id) === 'ready');
+    if (ready.length === 0) return { env: undefined, accountId: null };
+    const picked = this.#pool.begin(this.#poolBackend(backend), ready.map(row => ({ channel: { id: row.id } })));
+    const accountId = picked[0]?.cand?.channel?.id ?? ready[0].id;
     return { env: oauthAccountEnv(backend, this.#home(backend, accountId)), accountId };
   }
 

@@ -103,7 +103,9 @@ API de `OAuthAccounts`:
   login propio del CLI (sin carpeta de cuenta).
 - `rename(backend, id, label)` / `remove(backend, id)` → renombrar y borrar.
 - `envFor(backend)` → entorno de la próxima sesión: la cuenta activa o la
-  siguiente lista si la activa está en espera. `envForAccount(backend, id)` →
+  siguiente lista si la activa está en espera. Salta las cuentas sin sesión
+  guardada (`missing`); si ninguna cuenta tiene sesión, devuelve el inicio de
+  sesión del propio CLI (sin carpeta de cuenta). `envForAccount(backend, id)` →
   entorno de una cuenta concreta (para login).
 - `recordFailure(backend, id, {status})` / `recordSuccess(backend, id)` →
   usan `AccountPool` (clave `oauth:<backend>::<cuenta>`). Límite: 9 cuentas
@@ -132,8 +134,14 @@ Pruebas: `runtime/tests/oauth-accounts.test.mjs` (entornos aislados, límites,
 rotación con reloj falso, importación nativa de los 5 CLI, detección, sesión
 real del hub con giro por cuota, y login de Codex dentro de la cuenta).
 
-Pendiente de esta fase: la interfaz en la app para listar, añadir, importar,
-activar y borrar cuentas OAuth (hoy se usan los comandos del host).
+Pendiente de esta fase: nada. La interfaz ya está en la página de inicio de
+sesión de cada CLI (`agent_sign_in_page.dart`): lista de cuentas de ese CLI con
+su estado (`ready`/`missing`/en espera y minutos restantes), cuenta en uso,
+«Añadir cuenta» (crea la carpeta e inicia sesión dentro de ella), «Importar la
+sesión actual del CLI», «Usar la sesión propia del CLI», y renombrar o borrar
+cada cuenta. Las **claves API** de cada CLI ya tenían su lista propia con
+rotación en **Canales de modelos** (Fase 1). ChatGPT (la suscripción de la app)
+sigue sin lista de cuentas: depende de la Fase 2b.
 
 ## Fase 2b: varias cuentas de suscripción del puente (ChatGPT / Claude)
 

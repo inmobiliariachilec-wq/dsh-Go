@@ -3817,6 +3817,73 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get agentAccountsTitle => '账号';
+
+  @override
+  String get agentAccountsAdd => '添加账号';
+
+  @override
+  String get agentAccountsAddHint => '在此主机上用另一个账号登录';
+
+  @override
+  String get agentAccountsImport => '导入 CLI 当前的登录';
+
+  @override
+  String get agentAccountsImportHint => '把此 CLI 已在此主机登录的会话复制为新账号';
+
+  @override
+  String get agentAccountsImported => '已导入账号';
+
+  @override
+  String get agentAccountsImportAfterSignIn => '请在此主机上用另一个账号登录 CLI，然后导入该登录';
+
+  @override
+  String get agentAccountsUseNative => '使用 CLI 自带的登录';
+
+  @override
+  String get agentAccountsUseNativeHint => '新对话使用 CLI 自己保存的登录，不使用账号文件夹';
+
+  @override
+  String get agentAccountsActive => '使用中';
+
+  @override
+  String get agentAccountsReady => '就绪';
+
+  @override
+  String get agentAccountsMissing => '未登录';
+
+  @override
+  String agentAccountsCooling(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(minutes, locale: localeName, other: '冷却中 · $minutes 分钟后重试');
+    return '$_temp0';
+  }
+
+  @override
+  String get agentAccountsRotation => '轮换是自动的：某个账号额度用尽、被限流或登录失效后，下一个新对话会使用下一个可用账号。';
+
+  @override
+  String get agentAccountsNowNative => '新对话将使用 CLI 自带的登录';
+
+  @override
+  String agentAccountsNowUsing(String name) {
+    return '新对话将使用 $name';
+  }
+
+  @override
+  String get agentAccountsNameHint => '账号名称（可选）';
+
+  @override
+  String get agentAccountsRenameTitle => '重命名账号';
+
+  @override
+  String agentAccountsRemoveTitle(String name) {
+    return '删除账号「$name」？';
+  }
+
+  @override
+  String get agentAccountsRemoveBody => '同时会删除它在此主机上保存的登录；已打开的对话不受影响。';
+
+  @override
   String get agentSlashGroupApp => 'App';
 
   @override

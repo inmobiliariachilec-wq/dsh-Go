@@ -2403,6 +2403,47 @@
       }
     }
   },
+  "agentAccountsTitle": "账号",
+  "agentAccountsAdd": "添加账号",
+  "agentAccountsAddHint": "在此主机上用另一个账号登录",
+  "agentAccountsImport": "导入 CLI 当前的登录",
+  "agentAccountsImportHint": "把此 CLI 已在此主机登录的会话复制为新账号",
+  "agentAccountsImported": "已导入账号",
+  "agentAccountsImportAfterSignIn": "请在此主机上用另一个账号登录 CLI，然后导入该登录",
+  "agentAccountsUseNative": "使用 CLI 自带的登录",
+  "agentAccountsUseNativeHint": "新对话使用 CLI 自己保存的登录，不使用账号文件夹",
+  "agentAccountsActive": "使用中",
+  "agentAccountsReady": "就绪",
+  "agentAccountsMissing": "未登录",
+  "agentAccountsCooling": "{minutes, plural, other{冷却中 · {minutes} 分钟后重试}}",
+  "@agentAccountsCooling": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "agentAccountsRotation": "轮换是自动的：某个账号额度用尽、被限流或登录失效后，下一个新对话会使用下一个可用账号。",
+  "agentAccountsNowNative": "新对话将使用 CLI 自带的登录",
+  "agentAccountsNowUsing": "新对话将使用 {name}",
+  "@agentAccountsNowUsing": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentAccountsNameHint": "账号名称（可选）",
+  "agentAccountsRenameTitle": "重命名账号",
+  "agentAccountsRemoveTitle": "删除账号「{name}」？",
+  "@agentAccountsRemoveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentAccountsRemoveBody": "同时会删除它在此主机上保存的登录；已打开的对话不受影响。",
   "agentSlashGroupApp": "App",
   "agentSlashModelHint": "换模型和思考深度",
   "agentSlashDetailsLabel": "详情",

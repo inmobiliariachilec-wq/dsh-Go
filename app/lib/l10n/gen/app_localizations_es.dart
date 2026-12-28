@@ -3997,6 +3997,81 @@ class L10nEs extends L10n {
   }
 
   @override
+  String get agentAccountsTitle => 'Cuentas';
+
+  @override
+  String get agentAccountsAdd => 'Añadir cuenta';
+
+  @override
+  String get agentAccountsAddHint => 'Inicia sesión con otra cuenta en este host';
+
+  @override
+  String get agentAccountsImport => 'Importar la sesión actual del CLI';
+
+  @override
+  String get agentAccountsImportHint => 'Copia a una cuenta nueva la sesión que este CLI ya tiene en este host';
+
+  @override
+  String get agentAccountsImported => 'Cuenta importada';
+
+  @override
+  String get agentAccountsImportAfterSignIn => 'Inicia sesión con la otra cuenta en el host y luego importa esa sesión';
+
+  @override
+  String get agentAccountsUseNative => 'Usar la sesión propia del CLI';
+
+  @override
+  String get agentAccountsUseNativeHint =>
+      'Los chats nuevos usan la sesión guardada del propio CLI, sin carpeta de cuenta';
+
+  @override
+  String get agentAccountsActive => 'En uso';
+
+  @override
+  String get agentAccountsReady => 'Lista';
+
+  @override
+  String get agentAccountsMissing => 'Falta iniciar sesión';
+
+  @override
+  String agentAccountsCooling(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'En espera · se reintenta en $minutes min',
+      one: 'En espera · se reintenta en 1 min',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get agentAccountsRotation =>
+      'La rotación es automática: si una cuenta agota su cuota, recibe un límite de tasa o falla su sesión, el siguiente chat nuevo usa la siguiente cuenta lista.';
+
+  @override
+  String get agentAccountsNowNative => 'Los chats nuevos usarán la sesión propia del CLI';
+
+  @override
+  String agentAccountsNowUsing(String name) {
+    return 'Los chats nuevos usarán $name';
+  }
+
+  @override
+  String get agentAccountsNameHint => 'Nombre de la cuenta (opcional)';
+
+  @override
+  String get agentAccountsRenameTitle => 'Renombrar cuenta';
+
+  @override
+  String agentAccountsRemoveTitle(String name) {
+    return '¿Eliminar la cuenta «$name»?';
+  }
+
+  @override
+  String get agentAccountsRemoveBody =>
+      'También se borra su sesión guardada en este host. Los chats abiertos no se verán afectados.';
+
+  @override
   String get agentSlashGroupApp => 'App';
 
   @override

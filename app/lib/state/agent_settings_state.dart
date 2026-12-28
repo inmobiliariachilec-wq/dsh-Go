@@ -34,6 +34,22 @@ final agentApiKeysProvider = FutureProvider.autoDispose.family<AgentApiKeys?, St
   }
 }, retry: (_, _) => null);
 
+/// [backend]'s OAuth sign-in accounts on the active Host, in rotation order;
+/// null without a connection, on an older Host, or for a CLI without account lists.
+final agentOAuthAccountsProvider = FutureProvider.autoDispose.family<AgentOAuthAccounts?, String>((ref, backend) async {
+  final connection = ref.watch(agentBackendsConnectionProvider);
+  if (connection == null) return null;
+  final channel = connection.client.openAgentChannel();
+  try {
+    return await channel.oauthAccounts(backend);
+  } on DshRemoteException catch (error) {
+    if (agentOpUnsupported(error)) return null;
+    rethrow;
+  } finally {
+    unawaited(channel.dispose());
+  }
+}, retry: (_, _) => null);
+
 /// An answer from a Host older than the op it was asked.
 bool agentOpUnsupported(Object? error) =>
     error is DshRemoteException &&

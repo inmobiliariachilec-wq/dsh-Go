@@ -104,6 +104,9 @@ test('rotation reuses AccountPool cooldowns: quota moves new sessions to the nex
   const id1 = accounts.add('acp:opencode', {}).accounts[0].id;
   const id2 = accounts.add('acp:opencode', {}).accounts[1].id;
   const id3 = accounts.add('acp:opencode', {}).accounts[2].id;
+  for (const id of [id1, id2, id3]) {
+    write(join(root, 'oauth-accounts', 'opencode', 'accounts', id, 'share', 'opencode', 'auth.json'), '{"anthropic":{"type":"oauth"}}');
+  }
 
   assert.equal(accounts.envFor('acp:opencode').accountId, id1);
   accounts.recordFailure('acp:opencode', id1, { status: 400 });
@@ -122,6 +125,19 @@ test('rotation reuses AccountPool cooldowns: quota moves new sessions to the nex
   rows = accounts.list('acp:opencode').accounts;
   assert.equal(rows.find(row => row.id === id1).failures, 0);
   assert.throws(() => oauthAccountEnv('nope', root), { code: 'unsupported' });
+});
+
+test('rotation skips an account without a saved sign-in and keeps the native CLI login when none is ready', t => {
+  const root = mkdtempSync(join(tmpdir(), 'oauth-missing-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const accounts = new OAuthAccounts({ dataRoot: root });
+  const first = accounts.add('codex', { label: 'Empty' }).accounts[0].id;
+  const second = accounts.add('codex', { label: 'Signed in' }).accounts[1].id;
+  assert.equal(accounts.list('codex').active, first);
+  assert.deepEqual(accounts.envFor('codex'), { env: undefined, accountId: null }, 'no account signed in: the CLI signs in itself');
+
+  write(join(root, 'oauth-accounts', 'codex', 'accounts', second, 'codex', 'auth.json'), '{"tokens":{"access_token":"two"}}');
+  assert.equal(accounts.envFor('codex').accountId, second, 'a signed-in fallback serves the session while the active account is empty');
 });
 
 test('importCurrent copies the native CLI sign-in into an isolated account home', t => {

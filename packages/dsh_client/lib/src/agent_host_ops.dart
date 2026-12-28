@@ -494,6 +494,70 @@ class AgentApiKeys {
   AgentApiKey? get current => keys.where((key) => key.id == active).firstOrNull;
 }
 
+/// One OAuth sign-in account of a CLI: its own credential home on the Host.
+class AgentOAuthAccount {
+  const AgentOAuthAccount({
+    required this.id,
+    required this.label,
+    required this.active,
+    required this.state,
+    this.cooling = false,
+    this.failures = 0,
+    this.retryAt,
+  });
+
+  factory AgentOAuthAccount.fromJson(Object? json) {
+    final map = asMapOrEmpty(json);
+    final retry = asInt(map['retryAt']);
+    return AgentOAuthAccount(
+      id: asString(map['id']) ?? '',
+      label: asString(map['label']) ?? '',
+      active: map['active'] == true,
+      state: asString(map['state']) ?? 'missing',
+      cooling: map['cooling'] == true,
+      failures: asInt(map['failures']) ?? 0,
+      retryAt: retry == null ? null : DateTime.fromMillisecondsSinceEpoch(retry),
+    );
+  }
+
+  final String id;
+  final String label;
+
+  /// The account new sessions prefer. False for the fallbacks and while the
+  /// CLI's own sign-in is in use.
+  final bool active;
+
+  /// `ready` (signed in) or `missing` (no saved sign-in yet).
+  final String state;
+
+  /// In cooldown after a quota, rate-limit or auth failure; new sessions skip it.
+  final bool cooling;
+  final int failures;
+  final DateTime? retryAt;
+
+  bool get ready => state == 'ready';
+}
+
+/// A CLI's OAuth sign-in accounts; [active] null: the CLI's own sign-in.
+class AgentOAuthAccounts {
+  const AgentOAuthAccounts({required this.backend, this.active, this.max = 9, this.accounts = const []});
+
+  factory AgentOAuthAccounts.fromJson(Object? json) {
+    final map = asMapOrEmpty(json);
+    return AgentOAuthAccounts(
+      backend: asString(map['backend']) ?? '',
+      active: asString(map['active']),
+      max: asInt(map['max']) ?? 9,
+      accounts: asListOrEmpty(map['accounts']).map(AgentOAuthAccount.fromJson).toList(growable: false),
+    );
+  }
+
+  final String backend;
+  final String? active;
+  final int max;
+  final List<AgentOAuthAccount> accounts;
+}
+
 class AgentCustomAgent {
   const AgentCustomAgent({required this.id, required this.label, required this.command, required this.args});
 

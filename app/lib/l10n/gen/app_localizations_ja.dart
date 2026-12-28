@@ -3817,6 +3817,73 @@ class L10nJa extends L10n {
   }
 
   @override
+  String get agentAccountsTitle => 'アカウント';
+
+  @override
+  String get agentAccountsAdd => 'アカウントを追加';
+
+  @override
+  String get agentAccountsAddHint => 'このホストで別のアカウントでログイン';
+
+  @override
+  String get agentAccountsImport => 'CLI の現在のログインを取り込む';
+
+  @override
+  String get agentAccountsImportHint => 'この CLI がこのホストで使っているログインを新しいアカウントにコピーします';
+
+  @override
+  String get agentAccountsImported => 'アカウントを取り込みました';
+
+  @override
+  String get agentAccountsImportAfterSignIn => 'このホストで別のアカウントで CLI にログインしてから、そのログインを取り込んでください';
+
+  @override
+  String get agentAccountsUseNative => 'CLI 自身のログインを使う';
+
+  @override
+  String get agentAccountsUseNativeHint => '新しいチャットはアカウントフォルダを使わず、CLI 自身の保存済みログインを使います';
+
+  @override
+  String get agentAccountsActive => '使用中';
+
+  @override
+  String get agentAccountsReady => '準備完了';
+
+  @override
+  String get agentAccountsMissing => '未ログイン';
+
+  @override
+  String agentAccountsCooling(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(minutes, locale: localeName, other: '待機中 · $minutes 分後に再試行');
+    return '$_temp0';
+  }
+
+  @override
+  String get agentAccountsRotation => 'ローテーションは自動です。アカウントが上限、レート制限、またはログインエラーになると、次の新しいチャットが次の準備完了アカウントを使います。';
+
+  @override
+  String get agentAccountsNowNative => '新しいチャットは CLI 自身のログインを使います';
+
+  @override
+  String agentAccountsNowUsing(String name) {
+    return '新しいチャットは $name を使います';
+  }
+
+  @override
+  String get agentAccountsNameHint => 'アカウント名（任意）';
+
+  @override
+  String get agentAccountsRenameTitle => 'アカウント名を変更';
+
+  @override
+  String agentAccountsRemoveTitle(String name) {
+    return 'アカウント「$name」を削除しますか？';
+  }
+
+  @override
+  String get agentAccountsRemoveBody => 'このホストに保存されたログインも削除されます。開いているチャットには影響しません。';
+
+  @override
   String get agentSlashGroupApp => 'アプリ';
 
   @override

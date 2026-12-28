@@ -4103,6 +4103,83 @@ class L10nRu extends L10n {
   }
 
   @override
+  String get agentAccountsTitle => 'Аккаунты';
+
+  @override
+  String get agentAccountsAdd => 'Добавить аккаунт';
+
+  @override
+  String get agentAccountsAddHint => 'Войти на этом хосте в другой аккаунт';
+
+  @override
+  String get agentAccountsImport => 'Импортировать текущий вход CLI';
+
+  @override
+  String get agentAccountsImportHint => 'Копирует вход, который этот CLI уже имеет на этом хосте, в новый аккаунт';
+
+  @override
+  String get agentAccountsImported => 'Аккаунт импортирован';
+
+  @override
+  String get agentAccountsImportAfterSignIn =>
+      'Войдите этим CLI на хосте в другой аккаунт, затем импортируйте этот вход';
+
+  @override
+  String get agentAccountsUseNative => 'Использовать собственный вход CLI';
+
+  @override
+  String get agentAccountsUseNativeHint =>
+      'Новые чаты используют собственный сохранённый вход CLI, без папок аккаунтов';
+
+  @override
+  String get agentAccountsActive => 'Используется';
+
+  @override
+  String get agentAccountsReady => 'Готов';
+
+  @override
+  String get agentAccountsMissing => 'Вход не выполнен';
+
+  @override
+  String agentAccountsCooling(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'Ожидание · повтор через $minutes мин',
+      many: 'Ожидание · повтор через $minutes мин',
+      few: 'Ожидание · повтор через $minutes мин',
+      one: 'Ожидание · повтор через 1 мин',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get agentAccountsRotation =>
+      'Поворот выполняется автоматически: если у аккаунта закончилась квота, сработал лимит или вход недействителен, следующий новый чат использует следующий готовый аккаунт.';
+
+  @override
+  String get agentAccountsNowNative => 'Новые чаты используют собственный вход CLI';
+
+  @override
+  String agentAccountsNowUsing(String name) {
+    return 'Новые чаты будут использовать $name';
+  }
+
+  @override
+  String get agentAccountsNameHint => 'Название аккаунта (необязательно)';
+
+  @override
+  String get agentAccountsRenameTitle => 'Переименовать аккаунт';
+
+  @override
+  String agentAccountsRemoveTitle(String name) {
+    return 'Удалить аккаунт «$name»?';
+  }
+
+  @override
+  String get agentAccountsRemoveBody => 'Сохранённый вход на этом хосте тоже удаляется. Открытые чаты не затронуты.';
+
+  @override
   String get agentSlashGroupApp => 'Приложение';
 
   @override

@@ -34,6 +34,7 @@ import '../../state/agent_channel_switch.dart';
 import '../../state/agent_settings_state.dart';
 import '../../state/android_features.dart';
 import '../../state/model_channels_state.dart';
+import '../bots/bot_sheets.dart' show confirmDelete;
 import '../common/app_dialog.dart';
 import '../common/expand_reveal.dart';
 import '../common/list_page_row.dart';
@@ -81,6 +82,10 @@ import 'model_channels_page.dart';
 
 /// Claude, Codex and agy (a Gemini key) can run on an API key instead of their account.
 bool agentTakesKeys(String backend) => backend == 'claude' || backend == 'codex' || backend == 'acp:agy';
+
+/// CLIs whose sign-ins the Host keeps as a list of accounts, one credential home each.
+bool agentHasOAuthAccounts(String backend) =>
+    const {'claude', 'codex', 'acp:agy', 'acp:gemini', 'acp:opencode'}.contains(backend);
 
 /// Where [backend]'s API keys come from, under the rows that lead to them.
 String agentApiKeyHint(L10n l10n, String backend) => switch (backend) {
@@ -136,6 +141,16 @@ class _AgentSignInPageState extends ConsumerState<AgentSignInPage> {
   Timer? _timer;
   Timer? _copiedTimer;
   var _copied = false;
+
+  /// The CLI's sign-in accounts, in rotation order; null on an older Host or
+  /// for a CLI without account lists.
+  AgentOAuthAccounts? _accounts;
+
+  /// The account whose login runs now (null: the CLI's own sign-in).
+  String? _loginAccountId;
+
+  /// The account list operation in flight: an account id, 'add', 'import' or ''.
+  String? _accountBusy;
 
   /// agy's sign-in: what the user brings back from the browser, and the
   /// login whose page has been opened (once each).
@@ -212,9 +227,11 @@ class _AgentSignInPageState extends ConsumerState<AgentSignInPage> {
     });
     try {
       final view = await _status();
+      final accounts = await _accountsView();
       if (mounted) {
         setState(() {
           _view = view;
+          _accounts = accounts;
           _checking = false;
         });
       }
@@ -240,20 +257,69 @@ class _AgentSignInPageState extends ConsumerState<AgentSignInPage> {
 
   void _changed() {
     ref.invalidate(agentApiKeysProvider(_id));
+    ref.invalidate(agentOAuthAccountsProvider(_id));
     ref.invalidate(modelChannelsProvider);
     ref.read(agentBackendsRefreshProvider.notifier).refresh();
+    unawaited(_reloadAccounts());
   }
 
-  Future<void> _start({bool force = false}) async {
+  /// The CI's account list, quietly: a Host without the ops or a CLI without
+  /// account lists shows no card.
+  Future<AgentOAuthAccounts?> _accountsView() async {
+    if (!agentHasOAuthAccounts(_id)) return null;
+    try {
+      return await _channel!.oauthAccounts(_id);
+    } on DshRemoteException catch (error) {
+      if (agentOpUnsupported(error)) return null;
+      rethrow;
+    }
+  }
+
+  Future<void> _reloadAccounts() async {
+    if (!agentHasOAuthAccounts(_id) || _channel == null) return;
+    try {
+      final accounts = await _accountsView();
+      if (mounted) setState(() => _accounts = accounts);
+    } on DshException {
+      // The list on screen stays; the next change reads it again.
+    }
+  }
+
+  /// Runs one account-list change on the Host, shows its next view, and
+  /// refreshes detection; the row keeps its spinner until it is done.
+  Future<bool> _accountOp(String busy, Future<AgentOAuthAccounts> Function(AgentChannel channel) change) async {
+    if (_accountBusy != null || _running || _channel == null) return false;
+    setState(() => _accountBusy = busy);
+    try {
+      final next = await change(_channel!);
+      if (!mounted) return false;
+      setState(() {
+        _accounts = next;
+        _accountBusy = null;
+      });
+      _changed();
+      return true;
+    } on DshException catch (error) {
+      if (!mounted) return false;
+      setState(() => _accountBusy = null);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(error.message)));
+      return false;
+    }
+  }
+
+  void _say(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _start({bool force = false, String? accountId}) async {
     _timer?.cancel();
     _code.clear();
+    _loginAccountId = accountId;
     setState(() {
       _flow = _Flow.starting;
       _problem = null;
       _tail = const [];
       _codeError = null;
     });
-    final login = _login = _channel!.loginBackend(_id, force: force);
+    final login = _login = _channel!.loginBackend(_id, force: force, accountId: accountId);
     try {
       _apply(await login);
     } on DshRemoteException catch (error) {
@@ -314,6 +380,7 @@ class _AgentSignInPageState extends ConsumerState<AgentSignInPage> {
   Future<void> _cancel() async {
     _timer?.cancel();
     final login = _login;
+    _loginAccountId = null;
     _code.clear();
     setState(() {
       _flow = _Flow.none;
@@ -329,6 +396,7 @@ class _AgentSignInPageState extends ConsumerState<AgentSignInPage> {
 
   void _signedIn() {
     Feel.finished();
+    _loginAccountId = null;
     _changed();
     setState(() => _flow = _Flow.signedIn);
     unawaited(_status().then((view) => mounted ? setState(() => _view = view) : null, onError: (_) {}));
@@ -394,6 +462,198 @@ class _AgentSignInPageState extends ConsumerState<AgentSignInPage> {
       Feel.tick();
       setState(() => _flow = _Flow.onHost);
     }
+  }
+
+  /// Account name from a one-field dialog: null on cancel, '' keeps the Host's default name.
+  Future<String?> _askAccountName({required String title, required String initial}) async {
+    final l10n = context.l10n;
+    final controller = TextEditingController(text: initial);
+    return showAppDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 64,
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(hintText: l10n.agentAccountsNameHint),
+          onSubmitted: (value) => Navigator.pop(dialog, value.trim()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(l10n.commonCancel)),
+          FilledButton(onPressed: () => Navigator.pop(dialog, controller.text.trim()), child: Text(l10n.commonDone)),
+        ],
+      ),
+    );
+  }
+
+  /// A new account home, then its sign-in on the Host; a CLI that signs in
+  /// only from its own terminal gets the import hint here instead.
+  Future<void> _addAccount() async {
+    if (_view?.canLogin != true) {
+      _say(context.l10n.agentAccountsImportAfterSignIn);
+      return;
+    }
+    final name = await _askAccountName(title: context.l10n.agentAccountsAdd, initial: '');
+    if (name == null || !mounted) return;
+    final before = {for (final account in _accounts?.accounts ?? const <AgentOAuthAccount>[]) account.id};
+    final applied = await _accountOp('add', (channel) => channel.addOAuthAccount(_id, name: name.isEmpty ? null : name));
+    if (!applied || !mounted) return;
+    final added = _accounts?.accounts.where((account) => !before.contains(account.id)).firstOrNull;
+    if (added != null) await _start(accountId: added.id);
+  }
+
+  Future<void> _importAccount() async {
+    if (!await _accountOp('import', (channel) => channel.importOAuthAccount(_id)) || !mounted) return;
+    Feel.finished();
+    _say(context.l10n.agentAccountsImported);
+  }
+
+  Future<void> _activateAccount(String? accountId) async {
+    if (!await _accountOp(accountId ?? '', (channel) => channel.useOAuthAccount(_id, accountId)) || !mounted) return;
+    Feel.finished();
+    final name = _accounts?.accounts.where((account) => account.id == accountId).firstOrNull?.label;
+    _say(
+      accountId == null || name == null
+          ? context.l10n.agentAccountsNowNative
+          : context.l10n.agentAccountsNowUsing(name),
+    );
+  }
+
+  Future<void> _signInAccount(AgentOAuthAccount account) async {
+    if (_view?.canLogin == true) {
+      await _start(accountId: account.id);
+      return;
+    }
+    _say(context.l10n.agentAccountsImportAfterSignIn);
+  }
+
+  Future<void> _renameAccount(AgentOAuthAccount account) async {
+    final name = await _askAccountName(title: context.l10n.agentAccountsRenameTitle, initial: account.label);
+    if (name == null || name.isEmpty || name == account.label || !mounted) return;
+    await _accountOp(account.id, (channel) => channel.renameOAuthAccount(_id, account.id, name));
+  }
+
+  Future<void> _removeAccount(AgentOAuthAccount account) async {
+    final l10n = context.l10n;
+    final sure = await confirmDelete(
+      context,
+      title: l10n.agentAccountsRemoveTitle(account.label),
+      body: l10n.agentAccountsRemoveBody,
+    );
+    if (sure && mounted) await _accountOp(account.id, (channel) => channel.removeOAuthAccount(_id, account.id));
+  }
+
+  /// The CLI's sign-in accounts: new chats use the checked one and rotate to
+  /// the next ready account by themselves after a quota or sign-in failure.
+  Widget _accountsCard(BuildContext context, AgentOAuthAccounts accounts) {
+    final l10n = context.l10n;
+    final idle = !_busy && !_running && _accountBusy == null;
+    final canLogin = _view?.canLogin == true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListPageCard(
+          title: l10n.agentAccountsTitle,
+          children: [
+            for (final account in accounts.accounts)
+              _accountRow(context, account, active: accounts.active == account.id, idle: idle),
+            if (canLogin && accounts.accounts.length < accounts.max)
+              ListPageRow(
+                icon: AppIcons.add,
+                iconColor: idle ? Theme.of(context).colorScheme.primary : null,
+                title: l10n.agentAccountsAdd,
+                subtitle: l10n.agentAccountsAddHint,
+                subtitleMaxLines: 2,
+                trailing: _accountBusy == 'add' ? const AgentRowSpinner() : null,
+                chevron: false,
+                onTap: idle ? () => unawaited(_addAccount()) : null,
+              ),
+            ListPageRow(
+              icon: AppIcons.download,
+              title: l10n.agentAccountsImport,
+              subtitle: l10n.agentAccountsImportHint,
+              subtitleMaxLines: 2,
+              trailing: _accountBusy == 'import' ? const AgentRowSpinner() : null,
+              chevron: false,
+              onTap: idle ? () => unawaited(_importAccount()) : null,
+            ),
+            ListPageRow(
+              icon: AppIcons.swap,
+              title: l10n.agentAccountsUseNative,
+              subtitle: l10n.agentAccountsUseNativeHint,
+              subtitleMaxLines: 2,
+              trailing: _accountBusy == ''
+                  ? const AgentRowSpinner()
+                  : accounts.active == null
+                  ? const SelectedMark()
+                  : null,
+              chevron: false,
+              onTap: idle && accounts.active != null ? () => unawaited(_activateAccount(null)) : null,
+            ),
+          ],
+        ),
+        FeatureNote(l10n.agentAccountsRotation),
+      ],
+    );
+  }
+
+  Widget _accountRow(BuildContext context, AgentOAuthAccount account, {required bool active, required bool idle}) {
+    final l10n = context.l10n;
+    final colors = DshColors.of(context);
+    final busy = _accountBusy == account.id || (_running && _loginAccountId == account.id);
+    final retryAt = account.retryAt;
+    final minutes = retryAt == null
+        ? 0
+        : (retryAt.difference(DateTime.now()).inMilliseconds / 60000).ceil().clamp(0, 9999);
+    final status = account.cooling
+        ? l10n.agentAccountsCooling(minutes)
+        : !account.ready
+        ? l10n.agentAccountsMissing
+        : active
+        ? l10n.agentAccountsActive
+        : l10n.agentAccountsReady;
+    final menu = PopupMenuButton<VoidCallback>(
+      enabled: idle,
+      padding: EdgeInsets.zero,
+      icon: Icon(AppIcons.more, size: 18, color: colors.textTertiary),
+      tooltip: l10n.commonMore,
+      onSelected: (run) => run(),
+      itemBuilder: (_) => [
+        PopupMenuItem(value: () => unawaited(_renameAccount(account)), child: Text(l10n.commonEdit)),
+        PopupMenuItem(value: () => unawaited(_removeAccount(account)), child: Text(l10n.commonDelete)),
+      ],
+    );
+    return Semantics(
+      selected: active,
+      child: ListPageRow(
+        leading: Monogram(account.label, size: 28),
+        title: account.label,
+        subtitle: status,
+        subtitleColor: account.cooling ? colors.warning : null,
+        subtitleMaxLines: 2,
+        chevron: false,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (active && account.ready && !account.cooling) const SelectedMark(),
+            // The menu's glyph ends on the rows' 16 edge, as a chevron's does.
+            Transform.translate(
+              offset: const Offset(9, 0),
+              child: SizedBox.square(dimension: 36, child: busy ? const Center(child: AgentRowSpinner()) : menu),
+            ),
+          ],
+        ),
+        onTap: !idle
+            ? null
+            : !account.ready
+            ? () => unawaited(_signInAccount(account))
+            : !active
+            ? () => unawaited(_activateAccount(account.id))
+            : null,
+      ),
+    );
   }
 
   /// Codex signs the current account out before the new one is in.
@@ -645,8 +905,14 @@ class _AgentSignInPageState extends ConsumerState<AgentSignInPage> {
     final switchable = accountOk && (view?.canLogin == true || command != null);
     return [
       ListPageCard(title: l10n.agentSignInMethods, children: methods),
+      if (_accounts case final accounts?) ...[
+        gap,
+        _accountsCard(context, accounts),
+      ],
       if (agentTakesKeys(_id)) FeatureNote(l10n.agentApiKeyNewChatsOnly),
-      if (switchable) ...[
+      // The account list switches accounts itself: signing out the CLI's own
+      // sign-in is only for a Host without account lists.
+      if (switchable && _accounts == null) ...[
         gap,
         ListPageCard(
           children: [

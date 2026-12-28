@@ -3823,6 +3823,73 @@ class L10nKo extends L10n {
   }
 
   @override
+  String get agentAccountsTitle => '계정';
+
+  @override
+  String get agentAccountsAdd => '계정 추가';
+
+  @override
+  String get agentAccountsAddHint => '이 호스트에서 다른 계정으로 로그인';
+
+  @override
+  String get agentAccountsImport => 'CLI의 현재 로그인 가져오기';
+
+  @override
+  String get agentAccountsImportHint => '이 호스트에서 CLI가 이미 사용하는 로그인을 새 계정으로 복사합니다';
+
+  @override
+  String get agentAccountsImported => '계정을 가져왔습니다';
+
+  @override
+  String get agentAccountsImportAfterSignIn => '이 호스트에서 다른 계정으로 CLI에 로그인한 뒤 그 로그인을 가져오세요';
+
+  @override
+  String get agentAccountsUseNative => 'CLI 자체 로그인 사용';
+
+  @override
+  String get agentAccountsUseNativeHint => '새 채팅은 계정 폴더 없이 CLI 자체에 저장된 로그인을 사용합니다';
+
+  @override
+  String get agentAccountsActive => '사용 중';
+
+  @override
+  String get agentAccountsReady => '준비됨';
+
+  @override
+  String get agentAccountsMissing => '로그인 필요';
+
+  @override
+  String agentAccountsCooling(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(minutes, locale: localeName, other: '대기 중 · $minutes분 후 재시도');
+    return '$_temp0';
+  }
+
+  @override
+  String get agentAccountsRotation => '전환은 자동입니다. 계정이 한도, 속도 제한 또는 로그인 오류에 걸리면 다음 새 채팅이 다음 준비된 계정을 사용합니다.';
+
+  @override
+  String get agentAccountsNowNative => '새 채팅은 CLI 자체 로그인을 사용합니다';
+
+  @override
+  String agentAccountsNowUsing(String name) {
+    return '새 채팅은 $name을(를) 사용합니다';
+  }
+
+  @override
+  String get agentAccountsNameHint => '계정 이름(선택)';
+
+  @override
+  String get agentAccountsRenameTitle => '계정 이름 변경';
+
+  @override
+  String agentAccountsRemoveTitle(String name) {
+    return '계정 “$name”을(를) 삭제할까요?';
+  }
+
+  @override
+  String get agentAccountsRemoveBody => '이 호스트에 저장된 로그인도 삭제됩니다. 열려 있는 채팅에는 영향이 없습니다.';
+
+  @override
   String get agentSlashGroupApp => '앱';
 
   @override

@@ -3942,6 +3942,80 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get agentAccountsTitle => 'Accounts';
+
+  @override
+  String get agentAccountsAdd => 'Add account';
+
+  @override
+  String get agentAccountsAddHint => 'Sign in with another account on this Host';
+
+  @override
+  String get agentAccountsImport => 'Import the CLI\'s current sign-in';
+
+  @override
+  String get agentAccountsImportHint => 'Copies the sign-in this CLI already has on this Host into a new account';
+
+  @override
+  String get agentAccountsImported => 'Account imported';
+
+  @override
+  String get agentAccountsImportAfterSignIn =>
+      'Sign in to the CLI on the Host with the other account, then import that sign-in';
+
+  @override
+  String get agentAccountsUseNative => 'Use the CLI\'s own sign-in';
+
+  @override
+  String get agentAccountsUseNativeHint => 'New chats run on the CLI\'s own saved sign-in, without an account folder';
+
+  @override
+  String get agentAccountsActive => 'In use';
+
+  @override
+  String get agentAccountsReady => 'Ready';
+
+  @override
+  String get agentAccountsMissing => 'Not signed in';
+
+  @override
+  String agentAccountsCooling(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'In cooldown · retries in $minutes min',
+      one: 'In cooldown · retries in 1 min',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get agentAccountsRotation =>
+      'Rotation is automatic: when an account runs out of quota, hits a rate limit or its sign-in fails, the next new chat uses the next ready account.';
+
+  @override
+  String get agentAccountsNowNative => 'New chats use the CLI\'s own sign-in';
+
+  @override
+  String agentAccountsNowUsing(String name) {
+    return 'New chats will use $name';
+  }
+
+  @override
+  String get agentAccountsNameHint => 'Account name (optional)';
+
+  @override
+  String get agentAccountsRenameTitle => 'Rename account';
+
+  @override
+  String agentAccountsRemoveTitle(String name) {
+    return 'Delete the account “$name”?';
+  }
+
+  @override
+  String get agentAccountsRemoveBody => 'Its saved sign-in on this Host is deleted too. Open chats are not affected.';
+
+  @override
   String get agentSlashGroupApp => 'App';
 
   @override
