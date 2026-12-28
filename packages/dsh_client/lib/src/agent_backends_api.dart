@@ -1157,9 +1157,9 @@ class AgentChannel {
   ).map(AgentCommand.fromJson).toList(growable: false);
 
   /// Polls explicitly; the client does not start a login or repeat it on reconnect.
-  Future<AgentBackendAuthView> backendAuthStatus(String backend, {String? loginId}) async =>
+  Future<AgentBackendAuthView> backendAuthStatus(String backend, {String? loginId, String? accountId}) async =>
       AgentBackendAuthView.fromJson(
-        await request('auth', {'backend': backend, 'action': 'status', 'loginId': ?loginId}),
+        await request('auth', {'backend': backend, 'action': 'status', 'loginId': ?loginId, 'accountId': ?accountId}),
       );
 
   /// [force] signs the current account out first (switching accounts); without it a signed-in CLI refuses.
@@ -1170,6 +1170,7 @@ class AgentChannel {
     bool force = false,
     String? provider,
     String? type,
+    String? accountId,
   }) async => AgentBackendAuthView.fromJson(
     await request('auth', {
       'backend': backend,
@@ -1177,6 +1178,7 @@ class AgentChannel {
       if (force) 'force': true,
       'provider': ?provider,
       'type': ?type,
+      'accountId': ?accountId,
     }),
   );
 
@@ -1200,6 +1202,29 @@ class AgentChannel {
 
   Future<AgentApiKeys> apiKeys(String backend) async =>
       AgentApiKeys.fromJson(await request('api-keys', {'backend': backend}));
+
+  /// OAuth sign-in accounts of one CLI: multiple accounts per CLI, each with
+  /// its own credential home. `active` names the preferred account (null: the CLI's own sign-in).
+  Future<JsonMap> oauthAccounts(String backend) async =>
+      asMapOrEmpty(await request('oauth-accounts', {'backend': backend}));
+
+  /// Creates an empty account home; sign in into it with [loginBackend]'s [accountId].
+  Future<JsonMap> addOAuthAccount(String backend, {String? name}) async =>
+      asMapOrEmpty(await request('oauth-account-add', {'backend': backend, 'name': ?name}));
+
+  /// Adds an account from the CLI's current native sign-in (opencode, Gemini CLI, or any CLI).
+  Future<JsonMap> importOAuthAccount(String backend, {String? name}) async =>
+      asMapOrEmpty(await request('oauth-account-import', {'backend': backend, 'name': ?name}));
+
+  /// Null goes back to the CLI's own sign-in.
+  Future<JsonMap> useOAuthAccount(String backend, String? accountId) async =>
+      asMapOrEmpty(await request('oauth-account-use', {'backend': backend, 'accountId': accountId}));
+
+  Future<JsonMap> renameOAuthAccount(String backend, String accountId, String name) async =>
+      asMapOrEmpty(await request('oauth-account-rename', {'backend': backend, 'accountId': accountId, 'name': name}));
+
+  Future<JsonMap> removeOAuthAccount(String backend, String accountId) async =>
+      asMapOrEmpty(await request('oauth-account-remove', {'backend': backend, 'accountId': accountId}));
 
   /// Saves [key] (one already saved under [name] is replaced) and runs new sessions on it.
   /// An agy (Gemini) key has no [baseUrl] or [model].

@@ -13,7 +13,7 @@ import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { bundledClaude } from './claude-sdk.js';
-import { injectNodeDir, pathKeyOf, splitPathEnv } from './cli-env.js';
+import { injectNodeDir, normalizeEnv, pathKeyOf, splitPathEnv } from './cli-env.js';
 import { AgentError } from './errors.js';
 import { cleanAgentDiagnostic } from './diagnostics.js';
 
@@ -355,8 +355,9 @@ export class AgentLogin {
     this.#locateExecutable = locateExecutable;
   }
 
-  #options(backend) {
-    const env = this.#resolveEnv?.();
+  #options(backend, accountEnv = undefined) {
+    const base = this.#resolveEnv?.() ?? process.env;
+    const env = accountEnv ? normalizeEnv(base, accountEnv) : base;
     return {
       overridePath: this.#resolveOverride?.(backend),
       env,
@@ -369,9 +370,11 @@ export class AgentLogin {
     try { return Boolean(commandOf(backend, this.#bundledClaude, this.#options(backend))); } catch { return false; }
   }
 
-  async auth(backend, action, loginId, force = false, code = undefined, provider = undefined, type = undefined) {
+  async auth(backend, action, loginId, force = false, code = undefined, provider = undefined, type = undefined, options = {}) {
     if (!VIEWS[backend]) throw new AgentError('unsupported', 'this backend has no host login');
     if (backend === 'acp:pi') return this.#pi(action, loginId, code, provider, type);
+    const accountEnv = options?.env;
+    const accountId = options?.accountId;
     if (action === 'logout') throw new AgentError('unsupported', 'this backend signs out in its own CLI');
     if (loginId !== undefined || action === 'cancel' || action === 'submit') {
       const job = this.#jobs.get(backend);
@@ -386,11 +389,11 @@ export class AgentLogin {
       return view(job);
     }
     const current = this.#jobs.get(backend);
-    const options = this.#options(backend);
+    const resolved = this.#options(backend, accountEnv);
     if (action === 'status') {
       let auth = 'unknown';
       if (!unfinished(current)) {
-        const check = checkStatus(backend, commandOf(backend, this.#bundledClaude, options), this.#stop.signal, undefined, options.env);
+        const check = checkStatus(backend, commandOf(backend, this.#bundledClaude, resolved), this.#stop.signal, undefined, resolved.env);
         this.#checks.add(check);
         auth = await check;
         this.#checks.delete(check);
@@ -399,9 +402,9 @@ export class AgentLogin {
       const active = this.#jobs.get(backend);
       return unfinished(active) ? { ...view(active), auth: 'unknown' } : { ...VIEWS[backend], auth };
     }
-    const command = commandOf(backend, this.#bundledClaude, options);
+    const command = commandOf(backend, this.#bundledClaude, resolved);
     if (unfinished(current)) throw new AgentError('auth-busy', `${backend} is already signing in`);
-    const job = { id: randomUUID(), backend, state: 'starting', env: options.env };
+    const job = { id: randomUUID(), backend, state: 'starting', env: resolved.env, ...(accountId ? { accountId } : {}) };
     this.#jobs.set(backend, job);
     if (FLOWS[backend].stdin === 'pipe') {
       // The link is printed at once: answer with it rather than have the App poll for it.
@@ -410,7 +413,7 @@ export class AgentLogin {
       return view(job);
     }
     // A device login drops Codex's current sign-in first.
-    job.checking = checkStatus(backend, command, this.#stop.signal, job, options.env);
+    job.checking = checkStatus(backend, command, this.#stop.signal, job, resolved.env);
     const auth = await job.checking;
     if (this.#stop.signal.aborted) throw new AgentError('disposed', 'agent login is closed');
     if (job.cancelled) { job.state = 'cancelled'; return view(job); }
@@ -514,7 +517,7 @@ export class AgentLogin {
           job.tail = outputTail(job.secrets?.reduce((text, secret) => text.replaceAll(secret, '[redacted]'), output) ?? output);
         }
         delete job.secrets;
-        if (job.state === 'completed') this.#onComplete?.(job.backend);
+        if (job.state === 'completed') this.#onComplete?.(job.backend, job.accountId);
         resolve();
       });
     });

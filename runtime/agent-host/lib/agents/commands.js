@@ -323,6 +323,29 @@ export function createAgentCommands(hub, {
       await hub.removeCustomAgent(str(message.backend, 128) ?? '');
       return {};
     },
+    async 'oauth-accounts'(message) {
+      return hub.oauthAccounts(str(message.backend, 128) ?? '');
+    },
+    async 'oauth-account-add'(message) {
+      return hub.addOAuthAccount(str(message.backend, 128) ?? '', { label: str(message.name, 128) });
+    },
+    async 'oauth-account-import'(message) {
+      return hub.importOAuthAccount(str(message.backend, 128) ?? '', { label: str(message.name, 128) });
+    },
+    // `accountId` null: back to the CLI's own sign-in.
+    async 'oauth-account-use'(message) {
+      const accountId = message.accountId === null ? null : str(message.accountId, 128);
+      if (accountId === undefined) throw bad('accountId must be an account id or null');
+      return hub.useOAuthAccount(str(message.backend, 128) ?? '', accountId);
+    },
+    async 'oauth-account-rename'(message) {
+      const accountId = str(message.accountId, 128);
+      if (!accountId) throw bad('accountId is required');
+      return hub.renameOAuthAccount(str(message.backend, 128) ?? '', accountId, message.name);
+    },
+    async 'oauth-account-remove'(message) {
+      return hub.removeOAuthAccount(str(message.backend, 128) ?? '', str(message.accountId, 128) ?? '');
+    },
     async 'api-keys'(message) {
       return hub.apiKeys(str(message.backend, 128) ?? '');
     },
@@ -448,7 +471,7 @@ export function createAgentCommands(hub, {
         if (!['status', 'login', 'cancel', 'submit', 'logout'].includes(message.action)) throw bad('action must be status, login, cancel, submit or logout');
         if (message.type !== undefined && message.type !== 'oauth' && message.type !== 'api_key') throw bad('type must be oauth or api_key');
         return hub.authBackend(str(message.backend, 128) ?? '', message.action, str(message.loginId, 128), message.force === true, message.code,
-          str(message.provider, 128), message.type);
+          str(message.provider, 128), message.type, message.accountId === null ? null : str(message.accountId, 128));
       }
       if (message.action !== 'status' && message.action !== 'login') throw bad('action must be status or login');
       return hub.auth(str(message.key, 1024) ?? '', message.action);
