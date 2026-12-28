@@ -23,20 +23,43 @@ ellas cuando una falla, se queda sin cuota o recibe un límite de tasa.
   sola cuenta por proveedor a la vez. Cambiar de cuenta exige cerrar la sesión
   actual.
 
-## Fase 1 (esta rama): varias claves API como cuentas
+## Fase 1 (esta rama): componentes de multicuenta
 
-Una cuenta = un canal con su propia clave. Para un mismo proveedor se crean
-varios canales (uno por cuenta) y se encadenan como respaldos.
+La lógica de multicuenta vive en componentes con pruebas propias. No hay
+constantes ni reglas sueltas dentro de la pasarela.
 
-Cambios:
+| Componente | Archivo | Responsabilidad |
+|---|---|---|
+| `AccountPool` | `runtime/agent-host/lib/agents/account-pool.js` | Orden de candidatos, límite de intentos (`MAX_POOL_SIZE = 9`), espera por cuenta, recuperación, reinicio por backend y salud por cuenta. Sin HTTP ni estado del servidor. |
+| Pasarela | `runtime/agent-host/lib/agents/gateway.js` | Consume `AccountPool`: `begin`, `recordFailure`, `recordSuccess`, `clearAll`, `clearMatching`. Ya no guarda el mapa de esperas ni calcula duraciones. |
+| Canales | `runtime/agent-host/lib/agents/channels.js` | Valida `fallbackIds` con `MAX_FALLBACKS` del componente: una sola fuente de verdad. |
+| Interfaz | `app/lib/ui/remote/channels/channel_pool_limits.dart` | Espejo de los límites en la app (`channelMaxFallbacks = 8`, `channelMaxPoolSize = 9`). El formulario avanzado lo usa en lugar de un número fijo. |
 
-1. Pasarela: `MAX_FAILOVER_ATTEMPTS = 9` (1 principal + 8 respaldos). Se
-   intentan todas las cuentas de la cadena antes de devolver el error.
-2. Interfaz: **Avanzado › Respaldo por error** permite hasta 8 respaldos, igual
-   que el límite del motor.
-3. Prueba: `runtime/tests/multi-account-rotation.test.mjs` verifica una cadena
-   de 9 cuentas, la rotación por error y el regreso a la cuenta principal
-   cuando vuelve a estar sana.
+API de `AccountPool`:
+
+- `begin(backendKey, candidates)` → lista ordenada `[{ cand, key }]`: cuentas
+  listas en el orden configurado (máximo `maxAttempts = 9`). Si todas están en
+  espera, devuelve una sola sonda: la que falló hace más tiempo.
+- `recordFailure(key, { status, retryAfterHeader })` → marca la cuenta en
+  espera. 401/403: 3 min fijos. 400 (cuota o tasa): 60 s, que se duplican hasta
+  5 min. Otros: `retry-after` si existe; si no, 15 s que se duplican hasta
+  5 min.
+- `recordSuccess(key)` → la cuenta vuelve a estar lista y su contador de fallos
+  vuelve a cero.
+- `clearMatching(prefixes)` / `clearAll()` → limpia las esperas de un backend
+  (por id o slug) o de todos.
+- `health(backendKey, candidates)` → estado por cuenta (`ready` o `cooling`,
+  fallos, motivo y espera restante). Es la base para la fase 3 en la interfaz.
+- `isRetryableFailure(status, bodyText)` y `parseRetryAfterMs(...)` → reglas de
+  "pasar a la siguiente cuenta" y lectura del encabezado `retry-after`.
+
+Pruebas:
+
+- `runtime/tests/account-pool.test.mjs`: prueba el componente sin red, con reloj
+  falso (límites, orden, esperas, sonda, limpieza, salud, clasificación de
+  errores).
+- `runtime/tests/multi-account-rotation.test.mjs`: prueba la pasarela completa
+  con 9 cuentas encadenadas.
 
 Comportamiento de la rotación:
 
@@ -60,6 +83,7 @@ Pendiente. Requiere cambios en el puente de autenticación del motor:
 - `runtime/agent-host/lib/agents/gateway.js`: añadir candidatos de cuenta al
   final de la cadena cuando el agente use una suscripción. Los errores de cuota
   o límite de tasa ya se reconocen (`RATE_LIMIT`, `subscription_sharing_usage_limit_exceeded`).
+  La cadena de cuentas puede reutilizar `AccountPool` tal cual.
 - Interfaz (`subscriptions_state.dart`, `subscription_page.dart`,
   `providers_page.dart`): lista de cuentas por proveedor, cuenta activa,
   reordenar, eliminar y ver cuota.
@@ -69,7 +93,7 @@ Pendiente. Requiere cambios en el puente de autenticación del motor:
 ## Fase 3: salud y cupo por cuenta
 
 - Mostrar en **Canales de modelos** la última vez que cada cuenta respondió, el
-  motivo del último error y la espera restante.
+  motivo del último error y la espera restante (usar `AccountPool.health`).
 - Aviso cuando todas las cuentas de una cadena estén en espera.
 - Botón para probar todas las cuentas en orden.
 
