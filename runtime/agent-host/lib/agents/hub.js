@@ -41,6 +41,7 @@ import { cleanAgentDiagnostic } from './diagnostics.js';
 import { activeApiKey, agyApiKeyEnv, API_KEY_BACKENDS, listApiKeys, removeApiKey, saveApiKey, useApiKey } from './api-keys.js';
 import { attachCustomAcpEnv, attachPresetAcpChannel, channelHomeSlug, cleanChannelHome, resolveAcpChannelEnv, resolveQwenArgs } from './acp-env.js';
 import { detectOAuth, nativeProtocolOf } from './oauth-detect.js';
+import { OAuthAccounts, oauthFailureStatusOf } from './oauth-accounts.js';
 import { Asks, permissionOf } from './asks.js';
 import { AgentError } from './errors.js';
 import { createHandoff } from './handoff.js';
@@ -191,7 +192,8 @@ export class AgentHub {
   #installTimeoutMs;
   #stopInstall = new AbortController();
   #login = new AgentLogin({
-    onComplete: id => {
+    onComplete: (id, accountId) => {
+      if (accountId) this.#oauthAccounts().recordSuccess(id, accountId);
       if (id === 'acp:agy') this.#agyOauthStatus = undefined;
       this.#invalidateDetection(id);
       this.#catalogs.delete(id);
@@ -215,6 +217,8 @@ export class AgentHub {
   #specs = new Map();
   #baseCommands = new Map();
   #agyOauthStatus;
+  #accounts;
+  #oauthSelection = new Map(); // backendId -> OAuth account id used by its latest spawn
   #mcpServers;
   #mcpLenders;
   #onSessionEvent;
@@ -289,6 +293,26 @@ export class AgentHub {
     this.#reaper.unref?.();
   }
 
+  #oauthAccounts() {
+    return this.#accounts ??= new OAuthAccounts({ dataRoot: this.#dataRoot, debug: this.#debug });
+  }
+
+  /** Account environment for the next spawn; records which account it chose. */
+  #oauthEnv(backendId) {
+    if (!OAuthAccounts.supports(backendId)) return undefined;
+    const choice = this.#oauthAccounts().envFor(backendId);
+    if (choice.accountId) this.#oauthSelection.set(backendId, choice.accountId);
+    else this.#oauthSelection.delete(backendId);
+    return choice.env;
+  }
+
+  /** The process env a read-only OAuth probe needs for the selected account. */
+  #oauthDetectEnv(backendId) {
+    if (!OAuthAccounts.supports(backendId)) return undefined;
+    const { env } = this.#oauthAccounts().envFor(backendId);
+    return env ? { ...process.env, ...env } : undefined;
+  }
+
   #getChannels(module) {
     return this.#channels ??= new ModelChannels({
       module,
@@ -357,12 +381,12 @@ export class AgentHub {
     let wrapped;
     if (spec.key === 'agy') {
       wrapped = attachPresetAcpChannel(spec, {
-        resolveEnv: () => ({ ...this.#cliEnvDelta(), ...this.#resolveAgyEnv(module) }),
+        resolveEnv: () => ({ ...this.#cliEnvDelta(), ...this.#oauthEnv(backendId), ...this.#resolveAgyEnv(module) }),
       });
       wrapped = this.#applyCommandOverride(wrapped, backendId, true);
     } else if (spec.key === 'gemini' || spec.key === 'opencode') {
       wrapped = attachPresetAcpChannel(spec, {
-        resolveEnv: () => ({ ...this.#cliEnvDelta(), ...this.#resolveAcpEnv(module, backendId) }),
+        resolveEnv: () => ({ ...this.#cliEnvDelta(), ...this.#oauthEnv(backendId), ...this.#resolveAcpEnv(module, backendId) }),
       });
       wrapped = this.#applyCommandOverride(wrapped, backendId, true);
     } else if (spec.key === 'qwen') {
@@ -378,7 +402,7 @@ export class AgentHub {
       wrapped = this.#applyCommandOverride(wrapped, backendId, true);
     } else {
       wrapped = attachPresetAcpChannel(spec, {
-        resolveEnv: () => this.#cliEnvDelta(),
+        resolveEnv: () => ({ ...this.#cliEnvDelta(), ...this.#oauthEnv(backendId) }),
       });
       wrapped = this.#applyCommandOverride(wrapped, backendId, true);
     }
@@ -389,7 +413,7 @@ export class AgentHub {
   #wrapCustomSpec(module, spec) {
     const backendId = `acp:${spec.key}`;
     const wrapped = this.#applyCommandOverride(
-      attachCustomAcpEnv(spec, () => ({ ...this.#cliEnvDelta(), ...this.#resolveAcpEnv(module, backendId) })),
+      attachCustomAcpEnv(spec, () => ({ ...this.#cliEnvDelta(), ...this.#oauthEnv(backendId), ...this.#resolveAcpEnv(module, backendId) })),
       backendId,
       true,
     );
@@ -436,7 +460,7 @@ export class AgentHub {
     let env;
     if (!isAcp) {
       const baseEnv = envSnapshot?.env ?? this.#cliEnv.cachedEnv();
-      const overrides = {};
+      const overrides = { ...(this.#oauthEnv(backendId) ?? {}) };
       if (overridePath) {
         if (backendId === 'claude') overrides.CLAUDE_CODE_EXECUTABLE = overridePath;
         else if (backendId === 'codex') overrides.CODEX_EXECUTABLE = overridePath;
@@ -659,6 +683,7 @@ export class AgentHub {
       const activeChannel = activeChannelSummary(join(this.#dataRoot, 'model-channels.json'), id => this.#dataDir(id), backend.id);
       const oauth = detectOAuth(backend.id, {
         dataDir: this.#dataDir(backend.id),
+        env: this.#oauthDetectEnv(backend.id),
         cachedStatus: backend.id === 'acp:agy' ? this.#agyOauthStatus : undefined,
       }).status;
       const overridePath = this.#cliPaths.getSync(backend.id);
@@ -825,6 +850,48 @@ export class AgentHub {
     this.#catalogs.delete(id);
   }
 
+  /** OAuth sign-in accounts of one CLI (oauth-accounts.js). */
+  oauthAccounts(backendId) {
+    return this.#oauthAccounts().list(backendId);
+  }
+
+  #oauthChanged(backendId) {
+    this.#invalidateDetection(backendId);
+    this.#catalogs.delete(backendId);
+    if (backendId === 'acp:agy') this.#agyOauthStatus = undefined;
+  }
+
+  addOAuthAccount(backendId, raw) {
+    const result = this.#oauthAccounts().add(backendId, raw);
+    this.#oauthChanged(backendId);
+    return result;
+  }
+
+  importOAuthAccount(backendId, raw) {
+    const result = this.#oauthAccounts().importCurrent(backendId, raw);
+    this.#oauthChanged(backendId);
+    return result;
+  }
+
+  /** `accountId` null goes back to the CLI's own sign-in. */
+  useOAuthAccount(backendId, accountId) {
+    const result = this.#oauthAccounts().use(backendId, accountId);
+    this.#oauthChanged(backendId);
+    return result;
+  }
+
+  renameOAuthAccount(backendId, accountId, label) {
+    const result = this.#oauthAccounts().rename(backendId, accountId, label);
+    this.#oauthChanged(backendId);
+    return result;
+  }
+
+  removeOAuthAccount(backendId, accountId) {
+    const result = this.#oauthAccounts().remove(backendId, accountId);
+    this.#oauthChanged(backendId);
+    return result;
+  }
+
   /** The supported backend's host-managed keys (api-keys.js). */
   async apiKeys(backendId) {
     return listApiKeys((await this.#backends()).module, backendId, this.#dataDir(backendId), this.#debug);
@@ -885,6 +952,7 @@ export class AgentHub {
     const detection = this.#detected.get(id)?.detection;
     const oauth = detectOAuth(id, {
       dataDir: this.#dataDir(id),
+      env: this.#oauthDetectEnv(id),
       cachedStatus: id === 'acp:agy' ? this.#agyOauthStatus : undefined,
     });
     return {
@@ -1357,9 +1425,10 @@ export class AgentHub {
     lent?.bind(key);
     for (const lease of leases) this.#notifyLease(lease, 'bind', key);
     const startedAt = Date.now();
+    const accountId = this.#oauthSelection.get(backendId) ?? null;
     const live = {
       // Reserve one feed slot for the single compacted host.state entry so logOf(live) still retains MAX_LOG events.
-      key, backendId, label: backend.descriptor?.label ?? backendId, session, viaGateway, ephemeralPrefs: Boolean(ephemeralPrefs), feed: this.node.feed(`s/${key}`, { maxEntries: MAX_LOG + 1 }), awaited: 0, claiming: Boolean(waitForSlot), settled: new Map(), lent, leases, endLeases, images: new Map(), submissions: new Map(), clients: new Set(), lastActive: startedAt, startedAt,
+      key, backendId, label: backend.descriptor?.label ?? backendId, session, accountId, viaGateway, ephemeralPrefs: Boolean(ephemeralPrefs), feed: this.node.feed(`s/${key}`, { maxEntries: MAX_LOG + 1 }), awaited: 0, claiming: Boolean(waitForSlot), settled: new Map(), lent, leases, endLeases, images: new Map(), submissions: new Map(), clients: new Set(), lastActive: startedAt, startedAt,
       staged: new StagedImages(), inputImages: new Map(), cost: new SessionCost(), asks: new Asks(() => this.#peers?.asking()),
       instructionFiles: new Map(),
       queue: [], // ACP only: inputs waiting for the turn to end, oldest first ({input, staged, sent})
@@ -1947,12 +2016,20 @@ export class AgentHub {
   }
 
   /** Signs a backend's CLI in on this host, before any session (login.js). */
-  async authBackend(backend, action, loginId, force = false, code = undefined, provider = undefined, type = undefined) {
+  async authBackend(backend, action, loginId, force = false, code = undefined, provider = undefined, type = undefined, accountId = undefined) {
     if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
     if (!this.#cliEnv.lastResolvedAt && (process.env[pathKeyOf(process.env)] ?? '') !== '') {
       await this.#cliEnv.resolve().catch(() => {});
     }
-    const result = await this.#login.auth(backend, action, loginId, force, code, provider, type);
+    let loginOptions;
+    if (OAuthAccounts.supports(backend)) {
+      const accounts = this.#oauthAccounts();
+      const target = accountId !== undefined && accountId !== null
+        ? accounts.envForAccount(backend, accountId)
+        : accounts.envFor(backend);
+      if (target.accountId) loginOptions = { env: target.env, accountId: target.accountId };
+    }
+    const result = await this.#login.auth(backend, action, loginId, force, code, provider, type, loginOptions);
     if (backend === 'acp:agy' && action === 'status' && loginId === undefined
       && (result?.auth === 'ok' || result?.auth === 'missing')) {
       this.#agyOauthStatus = result.auth;
@@ -2032,6 +2109,7 @@ export class AgentHub {
     const disposed = live.session.status === 'disposed' || batch.some(event => event.type === 'session.status' && event.status === 'disposed');
     if (batch.length === 0 && !disposed) return;
     this.#updateTurns(live, batch);
+    this.#trackOAuthAccount(live, batch);
     if (disposed) {
       // A terminated backend may never emit the cancelled turn's end.
       live.cancellation = undefined;
@@ -2075,6 +2153,27 @@ export class AgentHub {
       void this.#retire(live, false);
       live.unsubscribe?.();
       this.#end(live, 'ended');
+    }
+  }
+
+  /** A session's turn result moves its OAuth account in or out of cooldown. */
+  #trackOAuthAccount(live, batch) {
+    if (!live.accountId || !OAuthAccounts.supports(live.backendId)) return;
+    for (const event of batch) {
+      if (event.type !== 'turn.end' || event.parentCallId !== undefined) continue;
+      const kind = event.reason?.kind;
+      if (kind === 'interrupted' || kind === 'aborted') continue;
+      if (kind === 'completed') {
+        this.#oauthAccounts().recordSuccess(live.backendId, live.accountId);
+        continue;
+      }
+      const reason = event.reason ?? {};
+      const text = [reason.message, reason.detail, reason.label, event.error]
+        .filter(value => typeof value === 'string').join('\n');
+      const status = oauthFailureStatusOf(text);
+      if (status === null) continue;
+      this.#oauthAccounts().recordFailure(live.backendId, live.accountId, { status });
+      this.#debug(`oauth accounts: ${live.backendId} account ${live.accountId} cooling after failure (${status})`);
     }
   }
 

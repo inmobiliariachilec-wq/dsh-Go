@@ -106,10 +106,26 @@ function detectPi(env, home, dataDir) {
   return { status: 'missing' };
 }
 
-function detectGemini(home) {
-  const creds = readJsonQuiet(join(home, '.gemini', 'oauth_creds.json'));
+function detectGemini(env, home) {
+  const geminiHome = expandTilde(env.GEMINI_CLI_HOME?.trim(), home) || home;
+  const creds = readJsonQuiet(join(geminiHome, '.gemini', 'oauth_creds.json'));
   if (creds && Object.keys(creds).length > 0) return { status: 'ok', detail: 'oauth-file' };
   return { status: 'missing' };
+}
+
+function detectAgy(home, cachedStatus) {
+  const gemini = join(home, '.gemini');
+  for (const file of [
+    join(gemini, 'antigravity-cli', 'antigravity-oauth-token-unified'),
+    join(gemini, 'antigravity-cli', 'antigravity-oauth-token'),
+    join(gemini, 'antigravity-cli', 'jetski-standalone-oauth-token'),
+  ]) {
+    if (readTextQuiet(file)?.trim()) return { status: 'ok', detail: 'oauth-file' };
+  }
+  const creds = readJsonQuiet(join(gemini, 'oauth_creds.json'));
+  if (creds && Object.keys(creds).length > 0) return { status: 'ok', detail: 'oauth-file' };
+  if (cachedStatus === 'ok' || cachedStatus === 'missing') return { status: cachedStatus, detail: 'cli-status' };
+  return { status: 'unknown' };
 }
 
 function detectQwen(home) {
@@ -145,11 +161,9 @@ export function detectOAuth(backendId, { env = process.env, home, platform = pro
   switch (backendId) {
     case 'claude': return detectClaude(env, resolvedHome, platform);
     case 'codex': return detectCodex(env, resolvedHome);
-    case 'acp:agy':
-      if (cachedStatus === 'ok' || cachedStatus === 'missing') return { status: cachedStatus, detail: 'cli-status' };
-      return { status: 'unknown' };
+    case 'acp:agy': return detectAgy(resolvedHome, cachedStatus);
     case 'acp:pi': return detectPi(env, resolvedHome, dataDir);
-    case 'acp:gemini': return detectGemini(resolvedHome);
+    case 'acp:gemini': return detectGemini(env, resolvedHome);
     case 'acp:qwen': return detectQwen(resolvedHome);
     case 'acp:opencode': return detectOpenCode(env, resolvedHome, platform);
     default: return { status: 'unknown' };
