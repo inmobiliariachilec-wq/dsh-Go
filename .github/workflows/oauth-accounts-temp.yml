@@ -29,3 +29,4 @@ jobs:
           git status --short
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "feat(cuentas): lista de cuentas OAuth por CLI y rotacion que salta cuentas sin sesion"
           git push origin HEAD:feat/multicuenta-rotacion
+# retry 2
