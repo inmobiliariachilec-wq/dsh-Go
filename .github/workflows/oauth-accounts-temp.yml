@@ -1,0 +1,116 @@
+name: oauth-accounts-temp
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/oauth-accounts-temp.yml
+permissions:
+  contents: write
+concurrency:
+  group: oauth-accounts-temp
+  cancel-in-progress: false
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/multicuenta-rotacion
+          fetch-depth: 0
+      - name: Apply part 1
+        run: |
+          set -euo pipefail
+          cat > /tmp/p.b64 <<'B64_EOF'
+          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
+          dOWw30MAAA==
+          B64_EOF
+          base64 -d /tmp/p.b64 | gunzip > /tmp/p.patch
+          git apply --check /tmp/p.patch
+          git apply /tmp/p.patch
+          git add -A runtime/agent-host/lib/agents/oauth-accounts.js
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "feat(cuentas): componente OAuthAccounts (cuentas OAuth multiples por CLI)"
+          git push origin HEAD:feat/multicuenta-rotacion
