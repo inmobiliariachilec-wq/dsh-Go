@@ -1,0 +1,31 @@
+name: oauth-accounts-temp
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/oauth-accounts-temp.yml
+permissions:
+  contents: write
+concurrency:
+  group: oauth-accounts-temp
+  cancel-in-progress: false
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply
+        run: |
+          set -euo pipefail
+          cat .tmp-oauth/part-*.b64 | tr -d '\n' | base64 -d | gunzip > /tmp/p.patch
+          git fetch -q origin feat/multicuenta-rotacion
+          git checkout -q -B feat/multicuenta-rotacion origin/feat/multicuenta-rotacion
+          git apply --check /tmp/p.patch
+          git apply /tmp/p.patch
+          git add -A app packages runtime docs
+          git status --short
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "feat(cuentas): lista de cuentas OAuth por CLI y rotacion que salta cuentas sin sesion"
+          git push origin HEAD:feat/multicuenta-rotacion
